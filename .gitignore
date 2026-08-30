@@ -1,0 +1,26 @@
+# Context files
+features.md
+newfeat.md
+
+
+node_modules/
+.env
+server/.env
+
+# Backend (Flask) & Python
+venv/
+backend/.env
+backend/__pycache__/
+backend/**/__pycache__/
+backend/*.db
+
+# logs
+server/logs/
+*.log
+# build output
+client_fixed/build/
+
+# uploads & generated files
+server/uploads/
+*.pdf
+server/logs/*.log
