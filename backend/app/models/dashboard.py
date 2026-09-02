@@ -2,11 +2,11 @@
 
 import random
 import uuid
-import re
 
 from app.database import get_db
 from app.utils.datetime_utils import current_epoch_timestamp, epoch_to_iso
 from app.malcolm import service as malcolm_service
+from app.dql import parse_dql, validate_dql
 
 
 def _format_dashboard(row) -> dict | None:
@@ -133,18 +133,19 @@ def get_opensearch_indices() -> list[dict]:
 
 
 def parse_dql_query(dql_str: str) -> dict:
-    """Parse basic DQL key-value expression (e.g., 'source.ip: 192.168.1.10 AND network.transport: tcp')."""
-    filters = {}
+    """Parse a DQL string into OpenSearch Query DSL using the ANTLR engine.
+
+    Returns the Query DSL dict, or a match_all if the string is empty.
+    Falls back to match_all on parse errors (logs warning).
+    """
     if not dql_str or not dql_str.strip():
-        return filters
+        return {"match_all": {}}
 
-    # Simple regex match for key:value or key:"value"
-    pairs = re.findall(r'([\w\.-]+)\s*:\s*("(?:[^"\\]|\\.)*"|\S+)', dql_str)
-    for key, val in pairs:
-        val_clean = val.strip('"\'')
-        filters[key] = val_clean
-
-    return filters
+    try:
+        return parse_dql(dql_str)
+    except ValueError:
+        # Graceful fallback if user sends invalid DQL
+        return {"match_all": {}}
 
 
 def execute_dql_query(
@@ -153,38 +154,58 @@ def execute_dql_query(
     index_pattern: str = "arkime-sessions-*",
     time_range: str = "24h",
 ) -> dict:
-    """Execute DQL query against Malcolm/OpenSearch or return telemetry visualization data."""
-    parsed_filters = parse_dql_query(dql_query)
+    """Execute DQL query against Malcolm/OpenSearch or return telemetry data.
+
+    Uses the ANTLR-based DQL engine to translate the query into OpenSearch
+    Query DSL before sending it to Malcolm.
+    """
+    query_dsl = parse_dql_query(dql_query)
+
+    # Validate DQL syntax first
+    is_valid, error_msg = validate_dql(dql_query) if dql_query and dql_query.strip() else (True, None)
 
     # Attempt querying Malcolm API first
     try:
         if "suricata" in index_pattern or "zeek" in index_pattern or "malcolm" in index_pattern:
-            res = malcolm_service.aggregation(target_field, params={"limit": 10}, body={"filter": parsed_filters})
+            # Send the parsed Query DSL as filter body
+            res = malcolm_service.aggregation(
+                target_field,
+                params={"limit": 10},
+                body={"filter": query_dsl},
+            )
             if res and "buckets" in res:
                 return {
                     "source": "malcolm_api",
                     "index_pattern": index_pattern,
                     "target_field": target_field,
                     "query": dql_query,
+                    "query_dsl": query_dsl,
+                    "is_valid": is_valid,
                     "buckets": res.get("buckets", []),
                     "total_records": res.get("total", sum(b.get("doc_count", 0) for b in res.get("buckets", []))),
                 }
         else:
-            res = malcolm_service.arkime_sessions(params={"expression": dql_query, "fields": target_field, "length": 10})
-            if res and "data" in res:
+            # For Arkime indices, try document lookup with query DSL
+            body = {"filter": query_dsl, "limit": 10}
+            res = malcolm_service.document_lookup(body)
+            if res and isinstance(res, dict):
+                hits = res.get("hits", res.get("data", []))
                 return {
-                    "source": "arkime_api",
+                    "source": "opensearch_api",
                     "index_pattern": index_pattern,
                     "target_field": target_field,
                     "query": dql_query,
-                    "buckets": res.get("data", []),
-                    "total_records": res.get("recordsTotal", len(res.get("data", []))),
+                    "query_dsl": query_dsl,
+                    "is_valid": is_valid,
+                    "hits": hits[:50] if isinstance(hits, list) else [],
+                    "buckets": res.get("buckets", []),
+                    "total_records": res.get("total", res.get("recordsTotal", len(hits) if isinstance(hits, list) else 0)),
                 }
     except Exception:
         pass
 
     # Dynamic fallback generator matching Malcolm/OpenSearch structure
-    sample_buckets = _generate_mock_buckets(target_field, parsed_filters)
+    sample_buckets = _generate_mock_buckets(target_field, query_dsl)
     total_docs = sum(b["value"] for b in sample_buckets)
 
     return {
@@ -192,14 +213,15 @@ def execute_dql_query(
         "index_pattern": index_pattern,
         "target_field": target_field,
         "query": dql_query,
-        "parsed_filters": parsed_filters,
+        "query_dsl": query_dsl,
+        "is_valid": is_valid,
         "buckets": sample_buckets,
         "total_records": total_docs,
         "status": "online",
     }
 
 
-def _generate_mock_buckets(target_field: str, filters: dict) -> list[dict]:
+def _generate_mock_buckets(target_field: str, query_dsl: dict) -> list[dict]:
     """Generate realistic OpenSearch telemetry buckets for dev visualizer."""
     if "ip" in target_field:
         keys = ["192.168.1.105", "10.0.4.12", "172.16.0.88", "45.144.225.10", "192.168.1.1", "10.0.0.1"]
@@ -214,9 +236,9 @@ def _generate_mock_buckets(target_field: str, filters: dict) -> list[dict]:
     else:
         keys = ["Category Alpha", "Category Beta", "Category Gamma", "Category Delta", "Category Epsilon"]
 
-    # Filter influence
+    # Filter influence — narrower queries produce fewer results
     multiplier = 1.0
-    if filters:
+    if query_dsl and "match_all" not in query_dsl:
         multiplier = 0.65
 
     buckets = []

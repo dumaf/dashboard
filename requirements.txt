@@ -5,3 +5,4 @@ flask-limiter
 python-dotenv
 bcrypt
 requests
+antlr4-python3-runtime==4.13.2

@@ -12,6 +12,7 @@ from app.models.dashboard import (
     toggle_dashboard_visibility,
     update_dashboard,
 )
+from app.dql import validate_dql, explain_dql
 from app.rbac.decorators import role_required
 from app.utils.activity_logger import log_activity
 
@@ -66,6 +67,13 @@ def handle_create_dashboard():
         errors.append("title is required")
     if not dql_query:
         errors.append("dql_query is required")
+
+    # Validate DQL syntax
+    if dql_query:
+        is_valid, syntax_err = validate_dql(dql_query)
+        if not is_valid:
+            errors.append(f"Invalid DQL syntax: {syntax_err}")
+
     if errors:
         return jsonify({"error": "Validation failed", "details": errors}), 400
 
@@ -211,6 +219,93 @@ def handle_ad_hoc_query():
     )
 
     return jsonify(result), 200
+
+
+# ── POST /api/dashboards/query/validate ─────────────────────────────────────
+
+@dashboards_bp.route("/query/validate", methods=["POST"])
+@role_required(25)
+def handle_validate_query():
+    """Validate DQL syntax without executing the query."""
+    data = request.get_json(silent=True) or {}
+    dql_query = data.get("dql_query", "").strip()
+
+    is_valid, error_msg = validate_dql(dql_query)
+
+    return jsonify({
+        "is_valid": is_valid,
+        "error": error_msg,
+        "query": dql_query,
+    }), 200
+
+
+# ── POST /api/dashboards/query/explain ──────────────────────────────────────
+
+@dashboards_bp.route("/query/explain", methods=["POST"])
+@role_required(25)
+def handle_explain_query():
+    """Parse DQL and return the Query DSL and human-readable AST explanation."""
+    data = request.get_json(silent=True) or {}
+    dql_query = data.get("dql_query", "").strip()
+
+    explanation = explain_dql(dql_query)
+
+    return jsonify(explanation), 200
+
+
+# ── POST /api/dashboards/query/save ─────────────────────────────────────────
+
+@dashboards_bp.route("/query/save", methods=["POST"])
+@role_required(50)
+def handle_save_query_as_dashboard():
+    """Save an ad-hoc DQL query as a new dashboard widget."""
+    data = request.get_json(silent=True) or {}
+
+    title = data.get("title", "").strip()
+    dql_query = data.get("dql_query", "").strip()
+    chart_type = data.get("chart_type", "bar").strip()
+    target_field = data.get("target_field", "source.ip").strip()
+    description = data.get("description", "").strip()
+    index_pattern = data.get("index_pattern", "arkime-sessions-*").strip()
+    time_range = data.get("time_range", "24h").strip()
+    is_visible = data.get("is_visible", True)
+
+    errors = []
+    if not title:
+        errors.append("title is required")
+    if not dql_query:
+        errors.append("dql_query is required")
+
+    # Validate DQL syntax
+    if dql_query:
+        is_valid, syntax_err = validate_dql(dql_query)
+        if not is_valid:
+            errors.append(f"Invalid DQL syntax: {syntax_err}")
+
+    if errors:
+        return jsonify({"error": "Validation failed", "details": errors}), 400
+
+    user = getattr(g, "current_user", {})
+    widget = create_dashboard_widget(
+        title=title,
+        dql_query=dql_query,
+        chart_type=chart_type,
+        target_field=target_field,
+        created_by=user.get("id"),
+        description=description,
+        index_pattern=index_pattern,
+        time_range=time_range,
+        is_visible=is_visible,
+    )
+
+    log_activity(
+        action="SAVE_QUERY_AS_DASHBOARD",
+        user_id=user.get("id"),
+        user_email=user.get("email"),
+        detail=f"Saved ad-hoc DQL query as widget '{title}'",
+    )
+
+    return jsonify({"message": "Query saved as dashboard widget", "dashboard": widget}), 201
 
 
 # ── GET /api/dashboards/indices ─────────────────────────────────────────────

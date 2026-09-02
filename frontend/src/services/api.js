@@ -244,6 +244,18 @@ export const dashboardsApi = {
     const response = await api.post('/dashboards/query', { dql_query, target_field, index_pattern, time_range });
     return response.data;
   },
+  validateDqlQuery: async (dql_query) => {
+    const response = await api.post('/dashboards/query/validate', { dql_query });
+    return response.data;
+  },
+  explainDqlQuery: async (dql_query) => {
+    const response = await api.post('/dashboards/query/explain', { dql_query });
+    return response.data;
+  },
+  saveDqlAsDashboard: async (data) => {
+    const response = await api.post('/dashboards/query/save', data);
+    return response.data;
+  },
   getOpenSearchIndices: async () => {
     const response = await api.get('/dashboards/indices');
     return response.data;

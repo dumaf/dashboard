@@ -20,7 +20,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { 
   Home, BookOpen, Layers, CheckSquare, BarChart, Award, 
   Settings, Users, ShieldAlert, Activity, Shield, Server,
-  Lock, Cpu, LogOut, User, Menu, GripVertical
+  Lock, Cpu, LogOut, User, Menu, GripVertical, Terminal
 } from 'lucide-react';
 
 const DEFAULT_SECTIONS = [
@@ -55,6 +55,7 @@ const DEFAULT_SECTIONS = [
     items: [
       { id: 'soc-overview', path: '/soc/overview', icon: <Activity size={18} />, label: 'Overview' },
       { id: 'soc-dql', path: '/analytics-dashboard', icon: <Layers size={18} />, label: 'DQL Console' },
+      { id: 'soc-dql-explorer', path: '/soc/dql-explorer', icon: <Terminal size={18} />, label: 'DQL Explorer' },
       { id: 'soc-incidents', path: '/soc/incidents', icon: <ShieldAlert size={18} />, label: 'Incidents' },
       { id: 'soc-threats', path: '/soc/threats', icon: <Shield size={18} />, label: 'Threats' },
       { id: 'soc-networking', path: '/soc/networking', icon: <Server size={18} />, label: 'Networking' },
@@ -69,6 +70,7 @@ const DEFAULT_SECTIONS = [
     items: [
       { id: 'soc-adm-overview', path: '/soc/overview', icon: <Activity size={18} />, label: 'Overview' },
       { id: 'soc-adm-dql', path: '/analytics-dashboard', icon: <Layers size={18} />, label: 'DQL Console' },
+      { id: 'soc-adm-dql-explorer', path: '/soc/dql-explorer', icon: <Terminal size={18} />, label: 'DQL Explorer' },
       { id: 'soc-adm-incidents', path: '/soc/incidents', icon: <ShieldAlert size={18} />, label: 'Incidents' },
       { id: 'soc-adm-threats', path: '/soc/threats', icon: <Shield size={18} />, label: 'Threats' },
       { id: 'soc-adm-networking', path: '/soc/networking', icon: <Server size={18} />, label: 'Networking' },

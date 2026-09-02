@@ -32,6 +32,7 @@ import SocNetworking from './pages/soc/Networking';
 import SocEndpoints from './pages/soc/Endpoints';
 import SocCompliance from './pages/soc/Compliance';
 import AnalyticsDashboard from './pages/soc/AnalyticsDashboard';
+import DqlExplorer from './pages/soc/DqlExplorer';
 
 // Admin Pages
 import AdminUsers from './pages/admin/Users';
@@ -86,6 +87,7 @@ function App() {
             <Route path="soc/networking" element={<SocNetworking />} />
             <Route path="soc/endpoints" element={<SocEndpoints />} />
             <Route path="soc/compliance" element={<SocCompliance />} />
+            <Route path="soc/dql-explorer" element={<ProtectedRoute requiredLevel={25}><DqlExplorer /></ProtectedRoute>} />
             <Route path="soc/ai" element={<Placeholder title="AI Assistant" />} />
             
             {/* Admin Routes */}
